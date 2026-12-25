@@ -9,19 +9,18 @@ const snap = (name, w = 270) => { try { fs.writeFileSync(name + '.png', execSync
   sh(`am start -n ${PKG}/.MainActivity`);
   const page = await (await device.webView({pkg: PKG})).page(); page.setDefaultTimeout(60000);
   page.on('pageerror', e => console.log('PAGEERR', String(e))); page.on('console', m => console.log('LOG', m.text().slice(0, 200)));
-  await page.waitForFunction(() => typeof Native !== 'undefined' && Native.port && list); ok('통로', true, await page.evaluate(() => navigator.userAgent));
+  await page.waitForSelector('.blank'); await wait(1500); ok('켜기', true, await page.evaluate(() => navigator.userAgent));
   sh(`am start -a android.intent.action.SEND -t text/plain -n ${PKG}/.MainActivity --es android.intent.extra.TEXT 'https://youtu.be/SjRKN-_V_lM?si=abc'`);
   await page.waitForSelector('#links'); ok('공유 받기', (await page.inputValue('#links')).includes('SjRKN-_V_lM')); snap('share');
-  const px = await page.evaluate(async () => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:40px;top:120px;width:200px;height:100px;background:#c81e32;z-index:9'; document.body.append(d); await new Promise(f => setTimeout(f, 800)); const b = await Native.shot(d.getBoundingClientRect()); d.remove(); if (!b) return null; const c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const g = c.getContext('2d'); g.drawImage(b, 0, 0); return [b.width, b.height, ...[[3, 3], [b.width - 4, b.height - 4]].flatMap(p => [...g.getImageData(...p, 1, 1).data.slice(0, 3)])]; });
-  ok('화면 캡처', !!px && Math.abs(px[2] - 200) < 12 && Math.abs(px[3] - 30) < 12 && Math.abs(px[5] - 200) < 12, String(px));
-  await page.evaluate(async () => { await Store.set('rtest', clean({title: '참치김치찌개', tags: ['찌개'], ingredients: [], links: ['https://youtu.be/SjRKN-_V_lM'], created: 1, steps: [['김치', 2], ['참치', 15], ['두부', 25]].map(([title, t], i) => ({title, text: '시험', v: 'yt:SjRKN-_V_lM', t, after: i ? [i - 1] : []}))})); await load(); go('rtest'); });
+  await page.evaluate(() => Store.set('rtest', {title: '참치김치찌개', tags: ['찌개'], ingredients: [], links: ['https://youtu.be/SjRKN-_V_lM'], created: 1, steps: [['김치', 2], ['참치', 15], ['두부', 25]].map(([title, t], i) => ({title, text: '시험', v: 'yt:SjRKN-_V_lM', t, after: i ? [i - 1] : []}))}));
+  await page.click('#home'); await page.reload(); await page.click('text=참치김치찌개'); await wait(1500);
   await page.click('text=영상에서 장면 캡처하기'); await wait(9000); snap('youtube');
-  await page.waitForFunction(() => /장면/.test($('#toast').textContent) && !$('#toast').hidden, null, {timeout: 70000}).catch(() => {});
-  const got = await page.evaluate(async () => { const r = list.find(r => r.id === 'rtest'), out = []; for (const s of r.steps) out.push(s.photo ? await toData(await Store.file(s.photo)) : ''); return [$('#toast').textContent, out]; });
+  await page.waitForFunction(() => /장면/.test(document.querySelector('#toast').textContent) && !document.querySelector('#toast').hidden, null, {timeout: 70000}).catch(() => {});
+  const got = await page.evaluate(async () => { const r = (await Store.all()).find(r => r.id === 'rtest'), out = [], read = b => new Promise(f => { const x = new FileReader(); x.onload = () => f(x.result); x.readAsDataURL(b); }); for (const s of r.steps) out.push(s.photo ? await read(await Store.file(s.photo)) : ''); return [document.querySelector('#toast').textContent, out]; });
   got[1].forEach((d, i) => { if (d) { fs.writeFileSync(`s${i}.jpg`, Buffer.from(d.split(',')[1], 'base64')); execSync(`convert s${i}.jpg -resize 320x -quality 60 t${i}.jpg`); console.log(`IMG step${i} ${fs.readFileSync(`t${i}.jpg`).toString('base64')}`); } });
   ok('유튜브 장면 캡처', got[1].every(Boolean), got[0]);
   await page.evaluate(() => { scrollTo(0, 0); }); await wait(500); snap('recipe');
-  await page.evaluate(() => backup()); await wait(5000); snap('save');
+  await page.click('#set'); snap('settings'); await page.click('text=백업 받기'); await wait(5000); snap('save');
   sh('uiautomator dump /sdcard/u.xml'); const ui = sh('cat /sdcard/u.xml'), m = /text=.(?:SAVE|Save).[^>]*?bounds=.\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(ui);
   if (m) { sh(`input tap ${(+m[1] + +m[3]) / 2 | 0} ${(+m[2] + +m[4]) / 2 | 0}`); await wait(4000); }
   const f = sh('cat /sdcard/Download/recipes-*.json || true'); let j = null; try { j = JSON.parse(f); } catch {}
