@@ -28,13 +28,18 @@ const Gemini = (() => {
   const BASE = 'https://generativelanguage.googleapis.com/v1beta/models/', MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'], KEY = 'recipe.geminiKey';
   const read = () => { try { return localStorage.getItem(KEY) || JSON.parse(sessionStorage.getItem('jarvis.keys') || '{}').geminiKey || ''; } catch { return ''; } };
   const b64 = blob => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result.split(',')[1]); f.onerror = rej; f.readAsDataURL(blob); });
-  async function call(body, {signal, key = read(), onModel} = {}) {
+  async function call(body, {signal, key = read(), onModel, light = false, patience = 20000} = {}) {
     let last;
-    for (const model of MODELS) {
+    const models = light ? [...MODELS.slice(1), MODELS[0]] : MODELS; // 사진 고르기는 빠른 모델부터
+    for (const model of models) {
       onModel?.(model);
-      let r, v;
-      try { r = await fetch(BASE + model + ':generateContent', {method: 'POST', signal, headers: {'content-type': 'application/json', 'x-goog-api-key': key}, body: JSON.stringify(body)}); v = await r.json().catch(() => ({})); }
-      catch (e) { throw signal?.aborted ? {code: 'cancelled'} : {code: 'network'}; }
+      // 대답이 늦으면 다음 모델로 넘어간다. 마지막 모델은 더 기다린다
+      let r, v, slow = false; const ctl = new AbortController(), stop = () => ctl.abort();
+      if (signal?.aborted) throw {code: 'cancelled'}; signal?.addEventListener('abort', stop);
+      const timer = setTimeout(() => { slow = true; stop(); }, model === models.at(-1) ? 120000 : patience);
+      try { r = await fetch(BASE + model + ':generateContent', {method: 'POST', signal: ctl.signal, headers: {'content-type': 'application/json', 'x-goog-api-key': key}, body: JSON.stringify(body)}); v = await r.json().catch(e => { if (ctl.signal.aborted) throw e; return {}; }); }
+      catch (e) { if (signal?.aborted) throw {code: 'cancelled'}; if (!slow) throw {code: 'network'}; last = {code: 'busy'}; continue; }
+      finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
       if (r.ok) return v;
       const msg = v.error?.message || '', bad = JSON.stringify(v.error?.details || '').includes('API_KEY') || r.status === 401;
       if (bad) throw {code: 'key'};
@@ -47,9 +52,9 @@ const Gemini = (() => {
     get key() { return read(); },
     set key(k) { try { k ? localStorage.setItem(KEY, k) : localStorage.removeItem(KEY); } catch {} },
     test: key => call({contents: [{role: 'user', parts: [{text: '"네"라고만 답해.'}]}]}, {key}),
-    async json(prompt, {images = [], youtube = [], signal, onModel}) {
-      const parts = [...youtube.map(u => ({fileData: {fileUri: u}})), ...await Promise.all(images.map(async b => ({inlineData: {mimeType: b.type, data: await b64(b)}}))), {text: prompt}];
-      const v = await call({contents: [{role: 'user', parts}], generationConfig: {responseMimeType: 'application/json', ...(youtube.length ? {mediaResolution: 'MEDIA_RESOLUTION_LOW'} : {})}}, {signal, onModel});
+    async json(prompt, {images = [], youtube = [], label = false, light = false, signal, onModel}) {
+      const parts = [...youtube.map(u => ({fileData: {fileUri: u}})), ...(await Promise.all(images.map(async (b, i) => [...(label ? [{text: `사진 ${i + 1}`}] : []), {inlineData: {mimeType: b.type, data: await b64(b)}}]))).flat(), {text: prompt}];
+      const v = await call({contents: [{role: 'user', parts}], generationConfig: {responseMimeType: 'application/json', ...(youtube.length ? {mediaResolution: 'MEDIA_RESOLUTION_LOW'} : {})}}, {signal, onModel, light, patience: youtube.length ? 75000 : light ? 25000 : 45000});
       const text = (v.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
       if (!text) throw {code: v.promptFeedback?.blockReason ? 'blocked' : 'empty'};
       try { return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { throw {code: 'json'}; }
