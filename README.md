@@ -5,6 +5,7 @@
 - `site/` 웹앱. 빌드 없이 그대로 GitHub Pages에 올라간다.
   - `app.js` 화면, `store.js` 저장(IndexedDB)과 Gemini 연결
   - `asr/` 영상 파일의 말을 기기 안에서 듣는 한국어 음성 인식기
+- `android/` 안드로이드 앱. 웹앱을 띄우고 공유 받기, 장면 캡처, 백업 저장을 맡는다. `ANDROID_HOME=... KEYSTORE=... KEYPASS=... ./android/build.sh`로 만들어 `site/recipe-book.apk`에 둔다. 서명 키는 저장소에 없다.
 - `ear/` 음성 인식기의 러스트 소스 (`rten` 0.28)
 
 Gemini API 키는 코드에 넣지 않는다. 앱의 설정 칸에 넣으면 그 브라우저에만 저장된다.
