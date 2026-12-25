@@ -181,7 +181,7 @@ const favBtn = r => h('button.icon.fav', {type: 'button', 'aria-pressed': String
 const clean = r => ({title: str(r.title, 120) || '이름 없는 레시피', summary: str(r.summary, 600), tags: [...new Set(arr(r.tags).map(t => str(t, 24).replace(/^#+/, '').replace(/\s+/g, '')).filter(Boolean))].slice(0, 20),
   servings: Math.max(0, Math.round(+r.servings) || 0), minutes: Math.max(0, Math.round(+r.minutes) || 0),
   ingredients: arr(r.ingredients).map(i => ({name: str(i?.name, 80), amount: str(i?.amount, 60)})).filter(i => i.name),
-  steps: arr(r.steps).map((s, i) => ({title: str(s?.title, 60), text: str(s?.text, 1500), tip: str(s?.tip, 500), photo: str(s?.photo, 80), v: str(s?.v, 40), t: +s?.t || 0,
+  steps: arr(r.steps).map((s, i) => ({title: str(s?.title, 60), text: str(s?.text, 1500), tip: str(s?.tip, 500), photo: str(s?.photo, 80), v: str(s?.v, 40), t: +s?.t || 0, f: [1, 2, 3].includes(s?.f) ? s.f : 0,
     after: [...new Set(arr(s?.after).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n < i))]})),
   links: arr(r.links).map(l => str(l, 600)).filter(l => /^https?:\/\//.test(l)), memo: str(r.memo, 5000), transcript: str(r.transcript, 40000), cover: str(r.cover, 80),
   videos: arr(r.videos).map(v => ({k: str(v?.k, 40), id: str(v?.id, 80), name: str(v?.name, 120)})).filter(v => v.id), fav: !!r.fav, created: +r.created || Date.now()});
@@ -217,7 +217,7 @@ function flow(r, play) {
   const L = levels(r.steps), rows = [], nodes = [];
   const pick = i => { if (play(r.steps[i])) return; const li = $('#step' + i); li.scrollIntoView({block: 'center'}); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1600); };
   r.steps.forEach((s, i) => { (rows[L[i]] ||= []).push(nodes[i] = h('button.node', {type: 'button', onclick: () => pick(i)},
-    s.photo ? h('img', {src: blobUrl(s.photo), alt: '', onerror: e => e.target.remove()}) : null, h('span', {}, h('b', {}, `${i + 1}. ${s.title || s.text.slice(0, 18)}`), s.v.startsWith('yt:') ? h('small', {}, `영상 ${clock(s.t)}`) : null, s.title ? h('small', {}, s.text.length > 46 ? s.text.slice(0, 46) + '…' : s.text) : null))); });
+    stepPic(s) ? h('img', {src: stepPic(s), alt: '', onerror: e => e.target.remove()}) : null, h('span', {}, h('b', {}, `${i + 1}. ${s.title || s.text.slice(0, 18)}`), s.v.startsWith('yt:') ? h('small', {}, `영상 ${clock(s.t)}`) : null, s.title ? h('small', {}, s.text.length > 46 ? s.text.slice(0, 46) + '…' : s.text) : null))); });
   const end = h('div.node.end', {}, '완성'), lines = svg('<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>');
   const box = h('div.flow', {}, lines, rows.map(x => h('div.lv', {}, x)), h('div.lv', {}, end));
   const next = new Set(r.steps.flatMap(s => s.after));
@@ -250,14 +250,59 @@ function viewRecipe(r) {
       h('div.tags', {}, r.tags.map(t => h('button.tag', {type: 'button', onclick: () => { filter.q = ''; filter.fav = false; filter.tags = new Set([t]); go(''); }}, '#' + t))),
       h('div.row', {}, h('button.quiet', {type: 'button', onclick: () => editRecipe(r)}, '고치기'), h('button.quiet', {type: 'button', onclick: () => put({...r, fav: !r.fav})}, r.fav ? '즐겨찾기 빼기' : '즐겨찾기'), h('button.quiet', {type: 'button', onclick: () => removeRecipe(r)}, '지우기'))), hasCover(r) ? cover(r) : null)),
     h('div.body.band', {},
-      r.steps.length ? h('section.wide', {}, h('h2', {}, '순서도'), h('p.soft.small', {}, '나란히 있는 칸은 동시에 해도 돼요. ' + (r.steps.some(ytOf) ? '칸을 누르면 그 장면부터 재생돼요.' : '칸을 누르면 자세한 설명으로 가요.')), flow(r, s => ytOf(s) && (playYt(ytOf(s), s.t), true))) : null,
+      r.steps.length ? h('section.wide', {}, h('h2', {}, '순서도'), h('p.soft.small', {}, '나란히 있는 칸은 동시에 해도 돼요. ' + (r.steps.some(ytOf) ? '칸을 누르면 그 장면부터 재생돼요.' : '칸을 누르면 자세한 설명으로 가요.')), canGrab && r.steps.some(s => ytOf(s) && !s.photo) ? h('button.quiet', {type: 'button', style: 'margin-top:12px', onclick: () => grab(r, ytOf)}, '영상에서 장면 캡처하기') : null, flow(r, s => ytOf(s) && (playYt(ytOf(s), s.t), true))) : null,
       h('section', {}, h('h2', {}, '재료'), h('div.serve', {}, h('button', {type: 'button', 'aria-label': '줄이기', onclick: () => step(-1)}, '−'), sv, h('button', {type: 'button', 'aria-label': '늘리기', onclick: () => step(1)}, '+')), ing),
-      h('section', {}, h('h2', {}, '만드는 법'), h('ol.steps', {}, r.steps.map((s, i) => h(s.photo ? 'li' : 'li.plain', {id: 'step' + i}, h('div', {}, s.title ? h('h3', {}, s.title) : null, h('p', {}, s.text), s.tip ? h('p.tip', {}, '팁: ' + s.tip) : null,
-        vids[s.v] || ytOf(s) ? h('button.text', {type: 'button', onclick: () => jump(s)}, `영상 ${clock(s.t)}부터 보기`) : null), s.photo ? h('img', {src: blobUrl(s.photo), alt: `${s.title || i + 1 + '단계'} 장면`, loading: 'lazy', onerror: e => e.target.remove()}) : null)))),
+      h('section', {}, h('h2', {}, '만드는 법'), h('ol.steps', {}, r.steps.map((s, i) => h(stepPic(s) ? 'li' : 'li.plain', {id: 'step' + i}, h('div', {}, s.title ? h('h3', {}, s.title) : null, h('p', {}, s.text), s.tip ? h('p.tip', {}, '팁: ' + s.tip) : null,
+        vids[s.v] || ytOf(s) ? h('button.text', {type: 'button', onclick: () => jump(s)}, `영상 ${clock(s.t)}부터 보기`) : null), stepPic(s) ? h('img', {src: stepPic(s), alt: `${s.title || i + 1 + '단계'} 장면`, loading: 'lazy', onerror: e => e.target.remove()}) : null)))),
       r.videos.length || r.links.length || r.memo || r.transcript ? h('section.wide', {}, h('h2', {}, '원본과 메모'), Object.values(vids),
         r.links.length ? h('ul.links', {}, r.links.map(l => h('li', {}, h('a', {href: l, target: '_blank', rel: 'noopener'}, l)))) : null, r.memo ? h('p', {style: 'white-space:pre-wrap;margin-top:12px'}, r.memo) : null,
         r.transcript ? h('details', {}, h('summary', {}, '영상에서 들은 말 보기'), h('p.script', {}, r.transcript)) : null) : null));
   main.append(player); drawIng();
+}
+
+/* ---------- 유튜브 장면 캡처 (컴퓨터 크롬·엣지) ---------- */
+const canGrab = !!navigator.mediaDevices?.getDisplayMedia && 'getCaptureHandle' in (self.MediaStreamTrack?.prototype || {}) && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+async function grab(r, ytOf) {
+  const wait = ms => new Promise(f => setTimeout(f, ms)), token = uid();
+  let stream;
+  try {
+    navigator.mediaDevices.setCaptureHandleConfig?.({handle: token, permittedOrigins: [location.origin]});
+    stream = await navigator.mediaDevices.getDisplayMedia({video: true, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include'});
+  } catch (e) { console.warn('capture', e?.name, e?.message); toast('화면 공유를 허용해야 장면을 캡처할 수 있어요.'); return; }
+  const track = stream.getVideoTracks()[0], end = () => stream.getTracks().forEach(t => t.stop());
+  if (track.getCaptureHandle()?.handle !== token) { end(); toast('이 탭을 골라야 해요. 다시 눌러 "현재 탭"을 공유해 주세요.'); return; }
+  let stop = false, now = -1, frame;
+  const msg = h('p', {role: 'status'}, '영상을 준비하고 있어요.'), box = h('div.grab');
+  const d = h('dialog.wideD', {onclose: () => { stop = true; end(); removeEventListener('message', hear); d.remove(); }}, box, h('div.row', {style: 'margin-top:14px'}, msg, h('button.quiet', {type: 'button', style: 'margin-left:auto', onclick: () => d.close()}, '그만하기')));
+  const hear = e => { if (e.source !== frame?.contentWindow || typeof e.data !== 'string') return; try { const j = JSON.parse(e.data); if (typeof j.info?.currentTime === 'number') now = j.info.currentTime; } catch {} };
+  const send = o => frame.contentWindow.postMessage(JSON.stringify({id: 1, channel: 'widget', ...o}), 'https://www.youtube-nocookie.com');
+  const cmd = (func, ...args) => send({event: 'command', func, args});
+  addEventListener('message', hear); document.body.append(d); d.showModal();
+  const v = h('video', {muted: true, playsInline: true}); v.srcObject = stream; track.onended = () => d.open && d.close();
+  const steps = r.steps.map(s => ({...s})), todo = steps.filter(s => ytOf(s) && !s.photo); let n = 0, open = '';
+  try {
+    await v.play();
+    for (const [i, s] of todo.entries()) {
+      if (stop) break;
+      msg.textContent = `장면 ${i + 1}/${todo.length} 캡처 중이에요. 이 탭을 그대로 두세요.`;
+      const id = ytOf(s), first = open !== id;
+      if (first) {
+        now = -1; frame = h('iframe', {allow: 'autoplay; encrypted-media', referrerPolicy: 'strict-origin-when-cross-origin', title: '캡처할 영상',
+          src: `https://www.youtube-nocookie.com/embed/${id}?enablejsapi=1&autoplay=1&mute=1&controls=0&playsinline=1&rel=0&start=${s.t}&origin=${encodeURIComponent(location.origin)}`});
+        const ready = new Promise(f => frame.onload = f); box.replaceChildren(frame); await Promise.race([ready, wait(15000)]); open = id;
+      }
+      const goal = s.t + 1; let ok = false; if (!first) { now = -1; cmd('seekTo', goal, true); cmd('playVideo'); }
+      for (let k = 0; k < 100 && !stop; k++) { if (k % 5 === 0) send({event: 'listening'}); if (now >= goal - .5 && now < goal + 12) { ok = true; break; } await wait(150); }
+      if (stop) break; if (!ok) continue;
+      await wait(first ? 3500 : 700); // 처음에는 유튜브 제목이 사라질 때까지 기다린다
+      const q = frame.getBoundingClientRect(), k = v.videoWidth / innerWidth, c = h('canvas', {width: 960, height: 540});
+      c.getContext('2d').drawImage(v, q.left * k, q.top * k, q.width * k, q.height * k, 0, 0, 960, 540);
+      if (stop) break; s.photo = await Store.addFile(await jpeg(c)); n++;
+    }
+  } catch { /* 아래에서 결과로 알린다 */ }
+  if (d.open) d.close();
+  if (n) { const cur = list.find(x => x.id === r.id); if (cur && cur.steps.length === steps.length) await put({...cur, steps: cur.steps.map((s, i) => ({...s, photo: s.photo || steps[i].photo}))}).catch(() => {}); }
+  toast(n ? `장면 ${n}개를 캡처했어요. 마음에 안 드는 사진은 고치기에서 뺄 수 있어요.` : '장면을 캡처하지 못했어요. 외부 재생을 막은 영상일 수 있어요.');
 }
 
 /* ---------- 추가 ---------- */
@@ -288,6 +333,9 @@ function viewAdd(note) {
 const allLinks = () => [...new Set(urls(input.links + '\n' + input.text))];
 const words = t => t.replace(/https?:\/\/[^\s<>"']+/g, '').trim();
 const ytId = u => { try { const x = new URL(u), host = x.hostname.replace(/^(www|m|music)\./, ''), id = host === 'youtu.be' ? x.pathname.slice(1).split('/')[0] : /^youtube(-nocookie)?\.com$/.test(host) ? x.searchParams.get('v') || x.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/)?.[1] : ''; return /^[\w-]{11}$/.test(id || '') ? id : ''; } catch { return ''; } };
+// 유튜브는 영상의 1/4, 2/4, 3/4 지점쯤의 사진을 공개한다. 단계 시각과 12초 안으로 가까울 때만 쓴다
+const nearFrame = (t, len) => { if (!(len > 0)) return 0; const f = Math.min(3, Math.max(1, Math.round(t / len * 4))); return Math.abs(t - len * f / 4) <= 12 ? f : 0; };
+const stepPic = s => s.photo ? blobUrl(s.photo) : s.f && s.v.startsWith('yt:') ? `https://i.ytimg.com/vi/${s.v.slice(3)}/hq${s.f}.jpg` : '';
 const secs = v => { if (typeof v === 'number') return Math.max(0, Math.round(v)); const p = String(v ?? '').split(':').map(Number); return p.length && p.every(n => n >= 0) ? Math.round(p.reduce((a, n) => a * 60 + n, 0)) : 0; };
 const urls = t => (t.match(/https?:\/\/[^\s<>"']+/g) || []);
 
@@ -370,13 +418,13 @@ const PROMPT = `너는 요리 영상과 글을 한국어 레시피로 정리한�
 - 음성 인식 결과에는 잘못 들은 말이 많다. 요리 맥락과 장면을 보고 바로잡는다.
 - 말이나 글, 화면 자막에 나온 분량은 그대로 쓴다. 분량이 나오지 않으면 amount를 ""로 둔다. 화면만 보고 어림했으면 끝에 "(추정)"을 붙인다.
 - 장면 사진은 칸 왼쪽 위 노란 숫자가 장면 번호다. 각 단계의 동작이 가장 잘 보이는 장면 번호를 frame에 쓰고, 맞는 장면이 없으면 0으로 둔다. 사람 얼굴만 나온 장면보다 음식이 보이는 장면을 고른다.
-- 유튜브 영상이 첨부되어 있으면 화면, 말, 자막을 모두 보고 정리한다. 각 단계의 동작이 시작되는 시각을 time에 "분:초"로, 몇 번째 유튜브 영상인지를 video에 1부터 쓴다. 유튜브 영상이 없으면 time은 "", video는 0.
+- 유튜브 영상이 첨부되어 있으면 화면, 말, 자막을 모두 보고 정리한다. 각 단계의 동작이 시작되는 시각을 time에 "분:초"로, 몇 번째 유튜브 영상인지를 video에 1부터 쓴다. 유튜브 영상이 없으면 time은 "", video는 0. lengths에는 각 유튜브 영상의 전체 길이를 "분:초"로 순서대로 쓴다.
 - after에는 그 단계를 하기 전에 끝나 있어야 하는 바로 앞 단계 번호를 쓴다. 따로 진행할 수 있는 준비(양념장 만들기, 재료 썰기, 물 끓이기 등)는 서로 잇지 말고 []로 둔다. 항상 자기보다 앞 번호만 쓴다.
 - tags는 검색용 짧은 낱말 4~8개(음식 종류, 주재료, 조리법, 맛, 상황). # 없이 쓴다.
 - 요리 내용이 전혀 없으면 {"error":"이유 한 문장"}만 쓴다.
 
 다음 모양의 JSON 하나만 답한다. servings와 minutes는 모르면 0.
-{"title":"두부 김치찌개","summary":"한두 문장 소개","tags":["찌개","두부"],"servings":2,"minutes":30,"coverFrame":12,"ingredients":[{"name":"두부","amount":"반 모"}],"steps":[{"title":"15자 안팎 제목","text":"불 세기와 시간을 담은 설명","tip":"없으면 빈 글","frame":3,"video":1,"time":"1:23","after":[]}]}`;
+{"title":"두부 김치찌개","summary":"한두 문장 소개","tags":["찌개","두부"],"servings":2,"minutes":30,"coverFrame":12,"lengths":["5:30"],"ingredients":[{"name":"두부","amount":"반 모"}],"steps":[{"title":"15자 안팎 제목","text":"불 세기와 시간을 담은 설명","tip":"없으면 빈 글","frame":3,"video":1,"time":"1:23","after":[]}]}`;
 const FAIL = {key: 'API 키가 맞지 않아요. 설정에서 키를 다시 확인해 주세요.', limit: 'Gemini 무료 한도에 닿았어요. 잠시 뒤나 내일 다시 해 주세요.', busy: 'Gemini가 바빠요. 잠시 뒤 다시 해 주세요.', network: 'Gemini에 연결하지 못했어요. 인터넷이나 광고 차단 설정을 확인해 주세요.', blocked: 'Gemini가 이 자료를 정리하지 않았어요. 다른 영상으로 해 보세요.', empty: 'Gemini가 답을 주지 않았어요. 한 번 더 눌러 주세요.', json: '정리 결과를 읽지 못했어요. 한 번 더 눌러 주세요.'};
 async function analyse() {
   const ctl = job = new AbortController(), alive = () => { if (ctl.signal.aborted) throw {code: 'cancelled'}; };
@@ -428,7 +476,7 @@ async function analyse() {
     const cell = n => cells[Math.round(+n) - 1];
     const r = {...clean({...a, steps: a.steps.map(s => ({...s, after: arr(s?.after).map(n => n - 1)}))}), links: allLinks(), transcript: lines.join('\n')};
     for (const [i, s] of r.steps.entries()) {
-      const q = a.steps[i], c = cell(q?.frame), y = yt[(+q?.video || 0) - 1] || (yt.length === 1 && q?.time ? yt[0] : ''); if (!c) { if (y) { s.v = 'yt:' + y; s.t = secs(q.time); } continue; }
+      const q = a.steps[i], c = cell(q?.frame), y = yt[(+q?.video || 0) - 1] || (yt.length === 1 && q?.time ? yt[0] : ''); if (!c) { if (y) { s.v = 'yt:' + y; s.t = secs(q.time); s.f = nearFrame(s.t, secs(arr(a.lengths)[yt.indexOf(y)])); } continue; }
       try { s.blob = c.full || (await seek(c.s.el, c.t), await jpeg(shot(c.s.el, 1280))); if (c.s) { s.v = c.s.k; s.t = Math.round(c.t); } } catch {}
     }
     const c = cell(a.coverFrame); if (c) try { r.coverBlob = c.full || (await seek(c.s.el, c.t), await jpeg(shot(c.s.el, 1280))); } catch {}
@@ -450,7 +498,7 @@ function startEdit(r, sources, notes = []) {
   dirty = !r.id; viewEdit();
 }
 const blank = prev => ({k: uid(), title: '', text: '', tip: '', photo: '', v: '', t: 0, after: prev ? [prev.k] : []});
-const thumb = s => { if (s.blob) return s.url ||= URL.createObjectURL(s.blob); return s.photo ? blobUrl(s.photo) : ''; };
+const thumb = s => { if (s.blob) return s.url ||= URL.createObjectURL(s.blob); return stepPic(s); };
 function viewEdit() {
   const d = draft, touch = () => dirty = true;
   const inp = (o, k, p = {}) => h(p.area ? 'textarea' : 'input', {value: o[k] || '', type: p.area ? null : p.type || 'text', id: p.id, inputMode: p.type === 'number' ? 'numeric' : null, min: p.type === 'number' ? 0 : null, placeholder: p.ph, 'aria-label': p.label, style: p.h ? `min-height:${p.h}px` : null, oninput: e => { o[k] = e.target.value; touch(); }});
@@ -464,7 +512,7 @@ function viewEdit() {
   const setShot = (o, b, v = '', t = 0) => { if (o.url) URL.revokeObjectURL(o.url); o.url = ''; o.blob = b; o.v = v; o.t = t; };
   const drawSteps = () => steps.replaceChildren(...d.steps.map((s, i) => h('div.es', {}, h('div.shot', {}, thumb(s) ? h('img', {src: thumb(s), alt: `${i + 1}단계 장면`}) : h('div.none', {}, '사진 없음'),
       h('div.row', {style: 'gap:0 10px'}, hasVideo ? h('button.text', {type: 'button', onclick: () => scenePick(s, (b, v, t) => { setShot(s, b, v, t); touch(); drawSteps(); })}, '영상에서 고르기') : null, h('button.text', {type: 'button', onclick: () => pickImg(b => { setShot(s, b); drawSteps(); })}, '사진 넣기'),
-        thumb(s) ? h('button.text', {type: 'button', onclick: () => { setShot(s, null); s.photo = ''; touch(); drawSteps(); }}, '빼기') : null)),
+        thumb(s) ? h('button.text', {type: 'button', onclick: () => { setShot(s, null); s.photo = ''; s.f = 0; touch(); drawSteps(); }}, '빼기') : null)),
     h('div.txt', {}, h('div.row', {}, h('h3', {style: 'margin-right:auto'}, `${i + 1}단계`), h('button.quiet.x', {type: 'button', disabled: !i, 'aria-label': `${i + 1}단계 위로`, onclick: () => move(i, i - 1)}, '↑'), h('button.quiet.x', {type: 'button', disabled: i === d.steps.length - 1, 'aria-label': `${i + 1}단계 아래로`, onclick: () => move(i, i + 1)}, '↓'),
         h('button.quiet.x', {type: 'button', 'aria-label': `${i + 1}단계 빼기`, onclick: () => { d.steps.splice(i, 1); for (const x of d.steps) if (x.after.includes(s.k)) x.after = [...new Set(x.after.flatMap(k => k === s.k ? s.after : k))]; touch(); drawSteps(); }}, '×')),
       inp(s, 'title', {label: `${i + 1}단계 제목`, ph: '짧은 제목'}), inp(s, 'text', {area: true, h: 84, label: `${i + 1}단계 설명`, ph: '설명'}), inp(s, 'tip', {label: `${i + 1}단계 팁`, ph: '팁 (없으면 비워 두기)'}),
