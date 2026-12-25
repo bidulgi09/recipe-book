@@ -1,12 +1,18 @@
 :root{color-scheme:light dark;
---bg:light-dark(#fff,#111);--ink:light-dark(#111,#f3f3f3);--soft:light-dark(#6b6b6b,#a0a0a0);
---line:light-dark(#e6e6e6,#2e2e2e);--field:light-dark(#f6f6f6,#1c1c1c);--box:light-dark(#fff,#1a1a1a);
+--bg:#fff;--ink:#111;--soft:#6b6b6b;
+--line:#e6e6e6;--field:#f6f6f6;--box:#fff;
 --acc:var(--ink);--onacc:var(--bg)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-:root[data-color=egg]{--bg:light-dark(#fffbea,#17140a);--field:light-dark(#fff3c4,#262010);--box:light-dark(#fff,#201b0d);--line:light-dark(#eedf9f,#3d351b);--soft:light-dark(#6d6238,#b5a878);--acc:light-dark(#7a5600,#ffd042);--onacc:light-dark(#fff,#1c1500)}
-:root[data-color=chili]{--bg:light-dark(#fff7f5,#180d0b);--field:light-dark(#ffe7e1,#2a1613);--box:light-dark(#fff,#211210);--line:light-dark(#f3cfc6,#452621);--soft:light-dark(#7d544c,#c09a92);--acc:light-dark(#bd2a1b,#ff8b78);--onacc:light-dark(#fff,#240a06)}
-:root[data-color=leaf]{--bg:light-dark(#f6fbf6,#0b140e);--field:light-dark(#e3f1e5,#152319);--box:light-dark(#fff,#111d15);--line:light-dark(#cbe0ce,#253a2b);--soft:light-dark(#4f6a55,#97b09d);--acc:light-dark(#22683d,#83d69f);--onacc:light-dark(#fff,#08190e)}
-:root[data-color=sea]{--bg:light-dark(#f6faff,#0a1018);--field:light-dark(#e2edfb,#142030);--box:light-dark(#fff,#101a27);--line:light-dark(#c9dbf1,#25364c);--soft:light-dark(#4d627c,#96abc4);--acc:light-dark(#1a5cad,#8fbfff);--onacc:light-dark(#fff,#06172b)}
+:root[data-color=egg]{--bg:#fffbea;--field:#fff3c4;--box:#fff;--line:#eedf9f;--soft:#6d6238;--acc:#7a5600;--onacc:#fff}
+:root[data-color=chili]{--bg:#fff7f5;--field:#ffe7e1;--box:#fff;--line:#f3cfc6;--soft:#7d544c;--acc:#bd2a1b;--onacc:#fff}
+:root[data-color=leaf]{--bg:#f6fbf6;--field:#e3f1e5;--box:#fff;--line:#cbe0ce;--soft:#4f6a55;--acc:#22683d;--onacc:#fff}
+:root[data-color=sea]{--bg:#f6faff;--field:#e2edfb;--box:#fff;--line:#c9dbf1;--soft:#4d627c;--acc:#1a5cad;--onacc:#fff}
+@media (prefers-color-scheme:dark){
+:root{--bg:#111;--ink:#f3f3f3;--soft:#a0a0a0;--line:#2e2e2e;--field:#1c1c1c;--box:#1a1a1a}
+:root[data-color=egg]{--bg:#17140a;--field:#262010;--box:#201b0d;--line:#3d351b;--soft:#b5a878;--acc:#ffd042;--onacc:#1c1500}
+:root[data-color=chili]{--bg:#180d0b;--field:#2a1613;--box:#211210;--line:#452621;--soft:#c09a92;--acc:#ff8b78;--onacc:#240a06}
+:root[data-color=leaf]{--bg:#0b140e;--field:#152319;--box:#111d15;--line:#253a2b;--soft:#97b09d;--acc:#83d69f;--onacc:#08190e}
+:root[data-color=sea]{--bg:#0a1018;--field:#142030;--box:#101a27;--line:#25364c;--soft:#96abc4;--acc:#8fbfff;--onacc:#06172b}
+}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.011em;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
@@ -58,7 +64,7 @@ svg.ico{width:22px;height:22px;display:block;margin:auto;fill:none;stroke:curren
 .pic{aspect-ratio:4/3;width:100%;object-fit:cover;border-radius:16px;background:var(--field)}
 .nopic{display:grid;place-items:center;font-size:40px;font-weight:500;color:var(--soft)}
 .name{display:block;font-weight:600;margin:10px 0 1px}
-.fav{position:absolute;top:6px;right:6px;background:light-dark(#fffd,#111c)}.fav[aria-pressed=true] svg{fill:currentColor}
+.fav{position:absolute;top:6px;right:6px;background:#fffd}.fav[aria-pressed=true] svg{fill:currentColor}
 .hit{display:block;font-size:14px;color:var(--soft)}
 mark{background:var(--acc);color:var(--onacc);border-radius:3px;padding:0 2px}
 
@@ -126,3 +132,4 @@ dialog video{margin:14px 0}
 .wideD{width:min(1000px,calc(100vw - 24px))}.grab{aspect-ratio:16/9;background:#000}.grab iframe{width:100%;height:100%;border:0;display:block}
 .fill{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin-top:12px}.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;cursor:pointer;position:relative}
 .btn input:not([type=checkbox]){position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-color-scheme:dark){.fav{background:#111c}}
