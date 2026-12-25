@@ -41,6 +41,32 @@ function ask(title, text, yes, fn) {
   document.body.append(d); d.showModal();
 }
 
+/* ---------- 안드로이드 앱과 이어지는 통로 ---------- */
+const inApp = /RecipeBookApp\//.test(navigator.userAgent), HERE = inApp ? '이 앱' : '이 브라우저';
+const Native = {
+  port: null, wait: new Map(), n: 0,
+  send(o) { this.port?.postMessage(JSON.stringify(o)); },
+  async shot(q) { // 화면의 네모를 찍어 그림으로 돌려준다
+    const id = ++this.n, k = devicePixelRatio, img = await new Promise(f => { this.wait.set(id, f); setTimeout(f, 6000, ''); this.send({op: 'shot', id, x: Math.round(q.left * k), y: Math.round(q.top * k), w: Math.round(q.width * k), h: Math.round(q.height * k)}); });
+    this.wait.delete(id);
+    return img ? createImageBitmap(await (await fetch('data:image/jpeg;base64,' + img)).blob()) : null;
+  },
+};
+if (inApp) addEventListener('message', e => {
+  if (e.data !== 'recipe-app' || e.source || !e.ports[0]) return;
+  Native.port = e.ports[0];
+  Native.port.onmessage = m => {
+    const j = JSON.parse(m.data);
+    if (j.id) Native.wait.get(j.id)?.(j.img);
+    else if ('saved' in j) toast(j.saved ? '백업을 저장했어요.' : '백업을 저장하지 못했어요.');
+    else if (j.share) shareIn(j.share);
+  };
+  Native.send({op: 'ready'});
+});
+function shareIn(t) {
+  leave(() => { const u = urls(t); if (u.length) input.links = [...new Set([...urls(input.links), ...u])].join('\n'); else input.text = [input.text, t].filter(Boolean).join('\n'); go('new'); });
+}
+
 /* ---------- 이동 ---------- */
 function go(id) { if (location.hash.slice(1) === id) route(); else location.hash = id; }
 function leave(fn) {
@@ -79,7 +105,7 @@ function settings(after) {
   const save = h('button.go', {type: 'button', onclick: async () => {
     const k = key.value.trim(); if (!k) { Gemini.key = ''; msg.textContent = '키를 지웠어요.'; return; }
     save.disabled = true; msg.textContent = '확인하는 중이에요.';
-    try { await Gemini.test(k); Gemini.key = k; msg.textContent = '연결됐어요. 이 브라우저에 저장했어요.'; if (after) { d.close(); after(); } }
+    try { await Gemini.test(k); Gemini.key = k; msg.textContent = '연결됐어요. ' + HERE + '에 저장했어요.'; if (after) { d.close(); after(); } }
     catch (e) { if (e.code === 'limit' || e.code === 'busy') Gemini.key = k; msg.textContent = FAIL[e.code] || e.message || '확인하지 못했어요.'; }
     save.disabled = false;
   }}, '저장하고 확인');
@@ -87,8 +113,9 @@ function settings(after) {
   const d = h('dialog', {onclose: () => d.remove()}, h('h2', {}, '설정'),
     h('div.form.sec', {}, h('label', {}, 'Gemini API 키', h('small', {}, '무료로 쓸 수 있어요. 무료 키로 보낸 내용은 Google이 서비스 개선에 쓸 수 있어요.'), key), h('div.row', {}, save, h('a', {href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener'}, '키 발급받기')), msg),
     h('h3', {}, '색'), box,
-    h('h3', {}, '백업'), h('p.small.soft', {}, '레시피는 이 브라우저에만 있어요. 기기를 바꾸거나 방문 기록을 지우기 전에 백업하세요. 영상 원본은 백업에 들어가지 않아요.'),
+    h('h3', {}, '백업'), h('p.small.soft', {}, '레시피는 ' + HERE + '에만 있어요. 기기를 바꾸거나 ' + (inApp ? '앱을' : '방문 기록을') + ' 지우기 전에 백업하세요. 영상 원본은 백업에 들어가지 않아요.'),
     h('div.row.sec', {}, h('button.quiet', {type: 'button', onclick: backup}, '백업 받기'), h('button.quiet', {type: 'button', onclick: () => pick.click()}, '백업 불러오기'), pick),
+    ...(inApp || matchMedia('(display-mode: standalone)').matches ? [] : [h('h3', {}, '휴대폰 앱'), h('p.small.soft', {}, /iPhone|iPad/.test(navigator.userAgent) ? '사파리의 공유 버튼에서 "홈 화면에 추가"를 누르면 앱으로 쓸 수 있어요. 옮기기 전에 백업을 받아 두세요.' : '안드로이드 앱은 유튜브 장면을 알아서 찍어 줘요. 여기 있는 레시피는 백업을 받아서 앱에서 불러오면 돼요.'), /iPhone|iPad/.test(navigator.userAgent) ? null : h('div.row.sec', {}, h('a.quiet.btn', {href: 'recipe-book.apk', download: 'recipe-book.apk'}, '안드로이드 앱 받기'))]),
     h('button.quiet', {type: 'button', onclick: () => d.close()}, '닫기'));
   draw(); document.body.append(d); d.showModal(); if (after) key.focus();
 }
@@ -96,7 +123,9 @@ const toData = b => new Promise((res, rej) => { const f = new FileReader(); f.on
 async function backup() {
   try {
     const files = {}; for (const r of list) for (const id of [r.cover, ...r.steps.map(s => s.photo)]) if (id && !files[id]) { const b = await Store.file(id); if (b) files[id] = await toData(b); }
-    const now = new Date(), a = h('a', {href: URL.createObjectURL(new Blob([JSON.stringify({app: 'recipe-book', version: 1, recipes: list.map(r => ({...r, videos: []})), files})], {type: 'application/json'})), download: `recipes-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`});
+    const now = new Date(), body = JSON.stringify({app: 'recipe-book', version: 1, recipes: list.map(r => ({...r, videos: []})), files}), name = `recipes-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`;
+    if (inApp) { const cs = body.match(/[\s\S]{1,400000}(?![\uDC00-\uDFFF])/g); cs.forEach((text, i) => Native.send({op: 'chunk', text, first: !i})); Native.send({op: 'save', name}); return; }
+    const a = h('a', {href: URL.createObjectURL(new Blob([body], {type: 'application/json'})), download: name});
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   } catch { toast('백업을 만들지 못했어요.'); }
 }
@@ -312,16 +341,17 @@ function crop(c, box) {
 }
 
 /* ---------- 유튜브 장면 캡처 (컴퓨터 크롬·엣지) ---------- */
-const canGrab = !!navigator.mediaDevices?.getDisplayMedia && 'getCaptureHandle' in (self.MediaStreamTrack?.prototype || {}) && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+const canGrab = inApp || !!navigator.mediaDevices?.getDisplayMedia && 'getCaptureHandle' in (self.MediaStreamTrack?.prototype || {}) && !/Android|iPhone|iPad/i.test(navigator.userAgent);
 async function grab(r, ytOf) {
   const wait = ms => new Promise(f => setTimeout(f, ms)), token = uid();
-  let stream;
-  try {
+  let stream = null, end = () => Native.send({op: 'awake', on: false});
+  if (inApp) { if (!Native.port) return toast('앱이 아직 준비 중이에요. 잠시 뒤 다시 눌러 주세요.'); Native.send({op: 'awake', on: true}); }
+  else try {
     navigator.mediaDevices.setCaptureHandleConfig?.({handle: token, permittedOrigins: [location.origin]});
     stream = await navigator.mediaDevices.getDisplayMedia({video: true, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include'});
   } catch (e) { console.warn('capture', e?.name, e?.message); toast('화면 공유를 허용해야 장면을 캡처할 수 있어요.'); return; }
-  const track = stream.getVideoTracks()[0], end = () => stream.getTracks().forEach(t => t.stop());
-  if (track.getCaptureHandle()?.handle !== token) { end(); toast('이 탭을 골라야 해요. 다시 눌러 "현재 탭"을 공유해 주세요.'); return; }
+  const track = stream?.getVideoTracks()[0]; if (track) end = () => stream.getTracks().forEach(t => t.stop());
+  if (track && track.getCaptureHandle()?.handle !== token) { end(); toast('이 탭을 골라야 해요. 다시 눌러 "현재 탭"을 공유해 주세요.'); return; }
   let stop = false, now = -1, frame;
   const msg = h('p', {role: 'status'}, '영상을 준비하고 있어요.'), box = h('div.grab');
   const d = h('dialog.wideD', {onclose: () => { stop = true; end(); removeEventListener('message', hear); d.remove(); }}, box, h('div.row', {style: 'margin-top:14px'}, msg, h('button.quiet', {type: 'button', style: 'margin-left:auto', onclick: () => d.close()}, '그만하기')));
@@ -329,13 +359,13 @@ async function grab(r, ytOf) {
   const send = o => frame.contentWindow.postMessage(JSON.stringify({id: 1, channel: 'widget', ...o}), 'https://www.youtube-nocookie.com');
   const cmd = (func, ...args) => send({event: 'command', func, args});
   addEventListener('message', hear); document.body.append(d); d.showModal();
-  const v = h('video', {muted: true, playsInline: true}); v.srcObject = stream; track.onended = () => d.open && d.close();
+  const v = h('video', {muted: true, playsInline: true}); if (track) { v.srcObject = stream; track.onended = () => d.open && d.close(); }
   const steps = r.steps.map(s => ({...s})), todo = steps.filter(s => ytOf(s) && !s.photo); let n = 0, open = '';
   try {
-    await v.play();
+    if (track) await v.play();
     for (const [i, s] of todo.entries()) {
       if (stop) break;
-      msg.textContent = `장면 ${i + 1}/${todo.length} 캡처 중이에요. 이 탭을 그대로 두세요.`;
+      msg.textContent = `장면 ${i + 1}/${todo.length} 캡처 중이에요. ${inApp ? '화면을' : '이 탭을'} 그대로 두세요.`;
       const id = ytOf(s), first = open !== id;
       if (first) {
         now = -1; frame = h('iframe', {allow: 'autoplay; encrypted-media', referrerPolicy: 'strict-origin-when-cross-origin', title: '캡처할 영상',
@@ -345,16 +375,19 @@ async function grab(r, ytOf) {
       const goal = s.t + 1; let ok = false; if (!first) { now = -1; cmd('seekTo', goal, true); cmd('playVideo'); }
       for (let k = 0; k < 100 && !stop; k++) { if (k % 5 === 0) send({event: 'listening'}); if (now >= goal - .5 && now < goal + 12) { ok = true; break; } await wait(150); }
       if (stop) break; if (!ok) continue;
-      await wait(first ? 3500 : 700); // 처음에는 유튜브 제목이 사라질 때까지 기다린다
-      const q = frame.getBoundingClientRect(), k = v.videoWidth / innerWidth, c = h('canvas', {width: 960, height: 540});
-      c.getContext('2d').drawImage(v, q.left * k, q.top * k, q.width * k, q.height * k, 0, 0, 960, 540);
-      if (stop) break; s.photo = await Store.addFile(await jpeg(c)); n++;
+      await wait(first ? 3500 : 1200); // 처음에는 유튜브 제목이 사라질 때까지 기다린다
+      const q = frame.getBoundingClientRect(), k = v.videoWidth / innerWidth, c = h('canvas', {width: 960, height: 540}), g = c.getContext('2d');
+      if (inApp) { const b = await Native.shot(q); if (!b) continue; g.drawImage(b, 0, 0, 960, 540); }
+      else g.drawImage(v, q.left * k, q.top * k, q.width * k, q.height * k, 0, 0, 960, 540);
+      if (stop) break; if (isBlack(c)) continue; s.photo = await Store.addFile(await jpeg(c)); n++;
     }
   } catch { /* 아래에서 결과로 알린다 */ }
   if (d.open) d.close();
   if (n) { const cur = list.find(x => x.id === r.id); if (cur && cur.steps.length === steps.length) await put({...cur, steps: cur.steps.map((s, i) => ({...s, photo: s.photo || steps[i].photo}))}).catch(() => {}); }
   toast(n ? `장면 ${n}개를 캡처했어요. 마음에 안 드는 사진은 고치기에서 뺄 수 있어요.` : '장면을 캡처하지 못했어요. 외부 재생을 막은 영상일 수 있어요.');
 }
+
+const isBlack = c => { const s = h('canvas', {width: 16, height: 9}), g = s.getContext('2d'); g.drawImage(c, 0, 0, 16, 9); return g.getImageData(0, 0, 16, 9).data.every((v, i) => i % 4 === 3 || v < 14); };
 
 /* ---------- 추가 ---------- */
 function viewAdd(note) {
@@ -612,6 +645,7 @@ async function saveDraft(btn) {
     const row = {...r, id}; list = [...(list || []).filter(x => x.id !== id), row]; const gone = d.before.filter(x => !used(row).includes(x));
     dropAssets(gone);
     closeDraft(); input = {files: [], links: '', text: ''}; go(id);
+    if (inApp && !d.id) { const y = s => s.v.startsWith('yt:') ? s.v.slice(3) : ''; if (r.steps.some(s => y(s) && !s.photo)) setTimeout(() => location.hash.slice(1) === id && grab(row, y), 400); } // 앱에서는 저장하면 바로 장면을 찍는다
   } catch (e) {
     btn.disabled = false; btn.textContent = label;
     toast(e?.name === 'QuotaExceededError' ? '저장 공간이 가득 찼어요. 영상 원본 저장을 끄거나 안 쓰는 레시피를 지워 주세요.' : '저장하지 못했어요. 쓴 내용은 그대로 있으니 다시 눌러 주세요.');
@@ -621,6 +655,7 @@ async function saveDraft(btn) {
 /* ---------- 시작 ---------- */
 async function load() { const rows = await Store.all(); list = rows.map(r => ({...clean(r), id: r.id})); refresh(); }
 addEventListener('beforeunload', e => { if (dirty || job) e.preventDefault(); });
-Store.open().then(async () => { list = (await Store.all()).map(r => ({...clean(r), id: r.id})); route(); navigator.storage?.persist?.().catch(() => {}); }).catch(() => { dbState = 'none'; viewList(); });
+Store.open().then(async () => { list = (await Store.all()).map(r => ({...clean(r), id: r.id})); route(); navigator.serviceWorker?.register('sw.js').catch(() => {}); navigator.storage?.persist?.().catch(() => {}); }).catch(() => { dbState = 'none'; viewList(); });
 viewList();
+{ const q = new URLSearchParams(location.search), t = ['title', 'text', 'url'].map(k => q.get(k)).filter(Boolean).join('\n'); if (t) { history.replaceState(null, '', './' + location.hash); shareIn(t); } } // 설치한 웹앱이 공유를 받았을 때
 }

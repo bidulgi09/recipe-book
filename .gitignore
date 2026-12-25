@@ -1,2 +1,4 @@
 target/
 .env
+android/build/
+android/node_modules/
